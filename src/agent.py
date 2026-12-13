@@ -51,6 +51,9 @@ from tools import EDIT_IMAGE_TOOL, TURN_MEDIA, ToolRegistry
 
 _MAX_TOOL_ITERATIONS = 40
 _REPEATED_CALL_LIMIT = 1  # identical (name, args) executions per turn before the call is refused
+# tools whose identical repeat means something: print_stl's 1st call returns the bed photo, the 2nd is the model's
+# "bed is clear" (core/printshop, Filip 2026-12-13)
+_REPEAT_LIMIT_BY_TOOL = {"print_stl": 2}
 # a picture or sound made in a scheduled job reaches no chat on its own: the tool result says how to send it
 _CRON_MEDIA_NOTE = ("(not sent yet: a scheduled job has no chat. Deliver it with send_message(channel=..., text=..., "
                     "attach_media=true))")
@@ -850,7 +853,8 @@ class AgentLoop:
                     logger.info(f"🔧 tool call: {tc.name!r} args={log_clip(args)}")
                     call_counts[sig] = call_counts.get(sig, 0) + 1
                     tool_counts[tc.name] = tool_counts.get(tc.name, 0) + 1
-                    if call_counts[sig] > _REPEATED_CALL_LIMIT:
+                    limit = _REPEAT_LIMIT_BY_TOOL.get(tc.name.rsplit("__", 1)[-1], _REPEATED_CALL_LIMIT)
+                    if call_counts[sig] > limit:
                         # Observed live: 13 consecutive identical write_file calls creating a Python
                         # "runner" script, narrating "I'll run it" each time and never calling run_command.
                         # Repeating a call that already succeeded cannot make progress — say so.
